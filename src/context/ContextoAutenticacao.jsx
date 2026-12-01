@@ -52,6 +52,9 @@ export function ContextoAutenticacao({ children }) {
       const data = await res.json();
 
       if (res.ok) {
+        if (data.requer2FA) {
+          return { sucesso: false, requer2FA: true, desafioToken: data.desafioToken, mensagem: data.message };
+        }
         setUsuario(data.usuario);
         return { sucesso: true };
       } else {
@@ -109,6 +112,51 @@ export function ContextoAutenticacao({ children }) {
     setUsuario(antigo => (antigo ? { ...antigo, ...novosDados } : null));
   }, []);
 
+  const verificar2FA = useCallback(async (desafioToken, codigo) => {
+    if (!IS_API_AVAILABLE) {
+      return { sucesso: false, mensagem: 'Servidor indisponível no ambiente de demonstração.' };
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/usuarios/login/verificar-2fa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ desafioToken, codigo }),
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setUsuario(data.usuario);
+        return { sucesso: true };
+      }
+      return { sucesso: false, mensagem: data.error || 'Código inválido.' };
+    } catch (e) {
+      console.error('Erro ao verificar 2FA:', e);
+      return { sucesso: false, mensagem: 'Erro de conexão com o servidor.' };
+    }
+  }, []);
+
+  const reenviar2FA = useCallback(async (desafioToken) => {
+    if (!IS_API_AVAILABLE) {
+      return { sucesso: false, mensagem: 'Servidor indisponível no ambiente de demonstração.' };
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/usuarios/login/reenviar-2fa`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ desafioToken }),
+        credentials: 'include'
+      });
+      const data = await res.json();
+      if (res.ok) {
+        return { sucesso: true, desafioToken: data.desafioToken, mensagem: data.message };
+      }
+      return { sucesso: false, mensagem: data.error || 'Não foi possível reenviar o código.' };
+    } catch (e) {
+      console.error('Erro ao reenviar 2FA:', e);
+      return { sucesso: false, mensagem: 'Erro de conexão com o servidor.' };
+    }
+  }, []);
+
   if (carregando) {
     return (
       <div className="d-flex justify-content-center align-items-center" style={{ height: '100vh', background: 'var(--azul-escuro)' }}>
@@ -120,7 +168,7 @@ export function ContextoAutenticacao({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ usuario, autenticado: !!usuario, tipo: usuario?.tipo, login, registrar, logout, atualizarUsuario }}>
+    <AuthContext.Provider value={{ usuario, autenticado: !!usuario, tipo: usuario?.tipo, login, verificar2FA, reenviar2FA, registrar, logout, atualizarUsuario }}>
       {children}
     </AuthContext.Provider>
   );

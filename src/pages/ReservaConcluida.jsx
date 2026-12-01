@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { usePreferencias } from '../hooks/usePreferencias';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { API_BASE, IS_API_AVAILABLE } from '../utils/api';
 import '../components/home/home.css';
 import './ReservaConcluida.css';
@@ -18,6 +18,7 @@ function formatarMoeda(valor) {
 function ReservaConcluida() {
   const { t } = usePreferencias();
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [reserva, setReserva] = useState(null);
   const [erro, setErro] = useState(false);
@@ -80,6 +81,8 @@ function ReservaConcluida() {
     );
   }
 
+  const pagamentoConfirmado = searchParams.get('pago') === '1' || reserva?.status === 'CONFIRMADA';
+
   return (
     <div className="rc-home rc-concluida">
       <div className="rc-conc-card">
@@ -88,9 +91,11 @@ function ReservaConcluida() {
         <div className="rc-conc-selo" aria-hidden="true">
           <i className="bi bi-check-lg" />
         </div>
-        <h1>{t("Reserva solicitada!")}</h1>
+        <h1>{pagamentoConfirmado ? t("Pagamento confirmado!") : t("Reserva solicitada!")}</h1>
         <p className="rc-conc-texto">
-          {t("A solicitação foi recebida para análise do proprietário. Acompanhe o status e realize o pagamento no seu painel.")}
+          {pagamentoConfirmado
+            ? t("Recebemos o seu pagamento e a sua reserva está garantida. Os detalhes estão abaixo e também no seu painel.")
+            : t("A solicitação foi recebida para análise do proprietário. Acompanhe o status e realize o pagamento no seu painel.")}
         </p>
 
         <dl className="rc-conc-detalhes">
@@ -102,7 +107,7 @@ function ReservaConcluida() {
         </dl>
 
         <div className="rc-conc-total">
-          <span>{t("Valor total previsto")}</span>
+          <span>{pagamentoConfirmado ? t("Valor total pago") : t("Valor total previsto")}</span>
           <strong>{formatarMoeda(reserva.total)}</strong>
         </div>
 

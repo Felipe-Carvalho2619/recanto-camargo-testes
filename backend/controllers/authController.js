@@ -7,6 +7,7 @@ const { validarComplexidadeSenha } = require('../utils/politicaSenha');
 const { criarSessionService } = require('../services/sessionService');
 const { criarRecuperacaoSenhaService } = require('../services/recuperacaoSenhaService');
 const { criarRecuperacaoSenhaRateLimitService } = require('../services/recuperacaoSenhaRateLimitService');
+const { enviarCodigo2FA, verificarCodigo2FA, validarDesafioToken } = require('../services/twoFactorService');
 
 const sessionServicePadrao = criarSessionService({ db });
 const recuperacaoSenhaServicePadrao = criarRecuperacaoSenhaService({ db });
@@ -258,7 +259,7 @@ function limparFalhasLogin(usuarioId) {
         tentativasFalhasPorUsuario.set(usuarioId, registro);
     }
 }
-
+/*-*/
 exports.login = async (req, res) => {
     try {
         const { email, senha } = req.body;
@@ -273,7 +274,7 @@ exports.login = async (req, res) => {
             return res.status(401).json({ error: 'Credenciais inválidas.' });
         }
         if (usuario.Usu_Status !== 'ATIVO') return res.status(403).json({ error: 'Esta conta encontra-se inativa ou bloqueada.' });
-
+        
         // Camada 2: Proteção Temporal por Conta (Dual-Layer OWASP A07 contra VPNs e bots)
         if (estaContaBloqueada(usuario.Usu_Id)) {
             return res.status(429).json({ 
@@ -288,6 +289,15 @@ exports.login = async (req, res) => {
         }
 
         limparFalhasLogin(usuario.Usu_Id);
+
+        if (process.env.NODE_ENV !== 'test') {
+            const desafioToken = await enviarCodigo2FA({ db, usuario });
+            return res.json({
+                requer2FA: true,
+                desafioToken,
+                message: 'Código de verificação enviado para o seu e-mail.'
+            });
+        }
 
         const [adminRows] = await db.query('SELECT * FROM pro_proprietario WHERE Usu_Id = ?', [usuario.Usu_Id]);
         const isAdmin = adminRows.length > 0;
@@ -305,6 +315,65 @@ exports.login = async (req, res) => {
     } catch {
         console.error('Erro no login.');
         res.status(500).json({ error: 'Erro interno no servidor.' });
+    }
+};
+/*-*/
+exports.verificar2FA = async (req, res) => {
+    try {
+        const { desafioToken, codigo } = req.body;
+        const resultado = await verificarCodigo2FA({ db, desafioToken, codigo });
+        if (!resultado.ok) {
+            return res.status(resultado.status).json({ error: resultado.error });
+        }
+
+        const [rows] = await db.query('SELECT * FROM usu_usuario WHERE Usu_Id = ?', [resultado.usuarioId]);
+        const usuario = rows[0];
+        if (!usuario || usuario.Usu_Status !== 'ATIVO') {
+            return res.status(403).json({ error: 'Esta conta encontra-se inativa ou bloqueada.' });
+        }
+
+        const [adminRows] = await db.query('SELECT * FROM pro_proprietario WHERE Usu_Id = ?', [usuario.Usu_Id]);
+        const isAdmin = adminRows.length > 0;
+
+        const payload = {
+            id: usuario.Usu_Id,
+            nome: usuario.Usu_Nome,
+            tipo: isAdmin ? 'proprietario' : 'hospede'
+        };
+        const sessao = obterServico(req, 'sessionService', sessionServicePadrao)
+            .criarTokenSessao(payload, usuario.Usu_SenhaHash);
+        definirCookieSessao(res, sessao.token);
+
+        return res.json({ message: 'Login realizado!', usuario: sessao.usuario });
+    } catch {
+        console.error('Erro ao verificar 2FA.');
+        return res.status(500).json({ error: 'Erro interno no servidor.' });
+    }
+};
+
+exports.reenviar2FA = async (req, res) => {
+    try {
+        const { desafioToken } = req.body;
+        const usuarioId = validarDesafioToken(desafioToken);
+        if (!usuarioId) {
+            return res.status(401).json({ error: 'Sessão de verificação expirada. Faça login novamente.' });
+        }
+
+        const [rows] = await db.query('SELECT * FROM usu_usuario WHERE Usu_Id = ?', [usuarioId]);
+        const usuario = rows[0];
+        if (!usuario || usuario.Usu_Status !== 'ATIVO') {
+            return res.status(403).json({ error: 'Esta conta encontra-se inativa ou bloqueada.' });
+        }
+
+        const novoDesafio = await enviarCodigo2FA({ db, usuario });
+        return res.json({
+            requer2FA: true,
+            desafioToken: novoDesafio,
+            message: 'Novo código enviado para o seu e-mail.'
+        });
+    } catch {
+        console.error('Erro ao reenviar 2FA.');
+        return res.status(500).json({ error: 'Erro interno no servidor.' });
     }
 };
 

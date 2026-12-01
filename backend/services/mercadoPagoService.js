@@ -155,11 +155,19 @@ async function reembolsarPagamento(paymentId, valorEstorno = null) {
     }
 }
 
+async function criarPagamento(body, idempotencyKey) {
+    const client = obterClienteMercadoPago();
+    const payment = new Payment(client);
+    const requestOptions = idempotencyKey ? { idempotencyKey: String(idempotencyKey) } : undefined;
+    return payment.create({ body, requestOptions });
+}
+
 module.exports = {
     formatarReferenciaExterna,
     extrairReservaIdDeReferencia,
     criarPreferenciaPagamento,
     consultarPagamento,
     buscarPagamentoPorReserva,
-    reembolsarPagamento
+    reembolsarPagamento,
+    criarPagamento
 };

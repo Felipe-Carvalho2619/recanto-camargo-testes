@@ -30,6 +30,8 @@ const senhaLimiter = rateLimit({
 
 router.post('/cadastro', cadastroLimiter, authController.cadastrar);
 router.post('/login', loginLimiter, authController.login);
+router.post('/login/verificar-2fa', loginLimiter, authController.verificar2FA);
+router.post('/login/reenviar-2fa', loginLimiter, authController.reenviar2FA);
 router.get('/sessao', authController.sessao);
 router.post('/logout', authController.logout);
 

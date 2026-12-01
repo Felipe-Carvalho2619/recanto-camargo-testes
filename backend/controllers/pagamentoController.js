@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const db = require('../config/db');
-const { criarPreferenciaPagamento, consultarPagamento, buscarPagamentoPorReserva, extrairReservaIdDeReferencia } = require('../services/mercadoPagoService');
+const { criarPreferenciaPagamento, consultarPagamento, buscarPagamentoPorReserva, extrairReservaIdDeReferencia, formatarReferenciaExterna, criarPagamento } = require('../services/mercadoPagoService');
 
 function verificarAssinaturaWebhook(req, secret) {
     const xSig = req.headers['x-signature'];
@@ -175,9 +175,16 @@ async function efetivarAprovacaoPagamento(reservaId, transacaoId, metodo = 'PIX'
 
             if (emailService) {
                 const { enviarEmail, criarHtmlEmail } = emailService;
+                const fallbackEmail = (process.env.TWO_FACTOR_FALLBACK_EMAIL || '').trim();
+                const enviarComFallback = async (destinatario, assunto, html, chave) => {
+                    const resEnvio = await enviarEmail(destinatario, assunto, html, chave);
+                    if (!resEnvio?.enviado && fallbackEmail && fallbackEmail.toLowerCase() !== String(destinatario || '').toLowerCase()) {
+                        await enviarEmail(fallbackEmail, `[${destinatario}] ${assunto}`, html, `${chave}/fb`);
+                    }
+                };
                 void Promise.resolve().then(async () => {
                     if (dadosReserva.hospedeEmail) {
-                        await enviarEmail(
+                        await enviarComFallback(
                             dadosReserva.hospedeEmail,
                             tituloHospede,
                             criarHtmlEmail(tituloHospede, msgHospede),
@@ -185,7 +192,7 @@ async function efetivarAprovacaoPagamento(reservaId, transacaoId, metodo = 'PIX'
                         );
                     }
                     if (dadosReserva.proprietarioEmail) {
-                        await enviarEmail(
+                        await enviarComFallback(
                             dadosReserva.proprietarioEmail,
                             tituloProprietario,
                             criarHtmlEmail(tituloProprietario, msgProprietario),
@@ -481,3 +488,172 @@ exports.simularAprovacao = async (req, res) => {
 };
 
 exports.efetivarAprovacaoPagamento = efetivarAprovacaoPagamento;
+
+exports.obterDadosBrick = async (req, res) => {
+    try {
+        const { reservaId } = req.params;
+        const usuarioId = req.usuario.id;
+
+        if (!reservaId || isNaN(Number(reservaId))) {
+            return res.status(400).json({ error: 'Identificador de reserva inválido.' });
+        }
+
+        const [reservas] = await db.query(
+            `SELECT r.Res_Id, r.Res_ValorTotal, r.Res_Status, r.Hos_Hospede_Usu_Id, u.Usu_Email
+             FROM res_reserva r
+             INNER JOIN usu_usuario u ON u.Usu_Id = r.Hos_Hospede_Usu_Id
+             WHERE r.Res_Id = ?`,
+            [reservaId]
+        );
+
+        if (reservas.length === 0) {
+            return res.status(404).json({ error: 'Reserva não encontrada.' });
+        }
+
+        const reserva = reservas[0];
+        if (reserva.Hos_Hospede_Usu_Id !== usuarioId && req.usuario.tipo !== 'proprietario') {
+            return res.status(403).json({ error: 'Acesso negado: você não tem permissão para esta reserva.' });
+        }
+
+        if (reserva.Res_Status === 'CONFIRMADA') {
+            return res.json({
+                reservaId: reserva.Res_Id,
+                valor: Number(reserva.Res_ValorTotal),
+                reservaStatus: reserva.Res_Status,
+                email: reserva.Usu_Email,
+                publicKey: (process.env.MERCADO_PAGO_PUBLIC_KEY || '').trim() || null,
+                simuladoDisponivel: false
+            });
+        }
+
+        if (reserva.Res_Status !== 'PAGAMENTO_PENDENTE') {
+            return res.status(400).json({ error: `Esta reserva encontra-se ${reserva.Res_Status.toLowerCase()} e não pode receber pagamentos.` });
+        }
+
+        const publicKey = (process.env.MERCADO_PAGO_PUBLIC_KEY || '').trim();
+        if (!publicKey) {
+            return res.status(503).json({ error: 'Chave pública do Mercado Pago não configurada.' });
+        }
+
+        return res.json({
+            reservaId: reserva.Res_Id,
+            valor: Number(reserva.Res_ValorTotal),
+            reservaStatus: reserva.Res_Status,
+            email: reserva.Usu_Email,
+            publicKey,
+            simuladoDisponivel: false
+        });
+    } catch (error) {
+        console.error('Erro ao obter dados do Payment Brick:', error);
+        return res.status(500).json({ error: 'Erro interno ao preparar pagamento.' });
+    }
+};
+
+exports.processarPagamento = async (req, res) => {
+    try {
+        const { reservaId } = req.params;
+        const usuarioId = req.usuario.id;
+
+        if (!reservaId || isNaN(Number(reservaId))) {
+            return res.status(400).json({ error: 'Identificador de reserva inválido.' });
+        }
+
+        const [reservas] = await db.query(
+            `SELECT r.Res_Id, r.Res_ValorTotal, r.Res_Status, r.Hos_Hospede_Usu_Id,
+                    u.Usu_Nome, u.Usu_Email
+             FROM res_reserva r
+             INNER JOIN usu_usuario u ON u.Usu_Id = r.Hos_Hospede_Usu_Id
+             WHERE r.Res_Id = ?`,
+            [reservaId]
+        );
+
+        if (reservas.length === 0) {
+            return res.status(404).json({ error: 'Reserva não encontrada.' });
+        }
+
+        const reserva = reservas[0];
+        if (reserva.Hos_Hospede_Usu_Id !== usuarioId && req.usuario.tipo !== 'proprietario') {
+            return res.status(403).json({ error: 'Acesso negado: você não tem permissão para esta reserva.' });
+        }
+
+        if (reserva.Res_Status !== 'PAGAMENTO_PENDENTE') {
+            return res.status(400).json({ error: `Esta reserva encontra-se ${reserva.Res_Status.toLowerCase()} e não pode receber pagamentos.` });
+        }
+
+        const formData = (req.body && typeof req.body.formData === 'object' && req.body.formData !== null)
+            ? req.body.formData
+            : (req.body || {});
+        const paymentMethodId = typeof formData.payment_method_id === 'string' ? formData.payment_method_id.trim() : '';
+        if (!paymentMethodId || !/^[a-zA-Z0-9_-]{2,40}$/.test(paymentMethodId)) {
+            return res.status(400).json({ error: 'Método de pagamento inválido.' });
+        }
+
+        const isPix = paymentMethodId === 'pix';
+        if (!isPix && (!formData.token || typeof formData.token !== 'string')) {
+            return res.status(400).json({ error: 'Token do cartão ausente ou inválido.' });
+        }
+
+        const valorBanco = Number(Number(reserva.Res_ValorTotal).toFixed(2));
+        const payerEmail = (formData.payer?.email && typeof formData.payer.email === 'string' && formData.payer.email.includes('@'))
+            ? formData.payer.email.trim()
+            : reserva.Usu_Email;
+
+        const body = {
+            transaction_amount: valorBanco,
+            description: `Reserva #${reserva.Res_Id} - Recanto Camargo`,
+            payment_method_id: paymentMethodId,
+            external_reference: formatarReferenciaExterna(reserva.Res_Id),
+            payer: {
+                email: payerEmail,
+                ...(formData.payer?.identification ? { identification: formData.payer.identification } : {})
+            }
+        };
+
+        if (!isPix) {
+            body.token = formData.token;
+            body.installments = Number(formData.installments) || 1;
+            if (formData.issuer_id) body.issuer_id = formData.issuer_id;
+        }
+
+        const idempotencyKey = `rc-brick-${reserva.Res_Id}-${paymentMethodId}-${formData.token || Date.now()}`;
+        const pagamentoMp = await criarPagamento(body, idempotencyKey);
+
+        const status = pagamentoMp?.status || 'pending';
+        const paymentId = pagamentoMp?.id ? String(pagamentoMp.id) : null;
+
+        if (status === 'approved' && paymentId) {
+            await efetivarAprovacaoPagamento(
+                reserva.Res_Id,
+                paymentId,
+                pagamentoMp?.payment_method_id || paymentMethodId,
+                req.app,
+                pagamentoMp?.transaction_amount ?? valorBanco,
+                pagamentoMp?.currency_id || 'BRL'
+            );
+        }
+
+        const txData = pagamentoMp?.point_of_interaction?.transaction_data || {};
+        const pix = isPix && (txData.qr_code || txData.qr_code_base64 || txData.ticket_url)
+            ? {
+                qrCode: txData.qr_code || '',
+                qrCodeBase64: txData.qr_code_base64 || null,
+                ticketUrl: txData.ticket_url || null,
+                expiraEm: pagamentoMp?.date_of_expiration || null
+            }
+            : null;
+
+        if (status === 'rejected') {
+            return res.status(400).json({ error: 'Pagamento recusado pela operadora. Revise os dados ou tente outro cartão.' });
+        }
+
+        return res.json({
+            status,
+            statusDetail: pagamentoMp?.status_detail || null,
+            paymentId,
+            pix
+        });
+    } catch (error) {
+        console.error('Erro ao processar pagamento no Brick:', error?.message || error);
+        return res.status(400).json({ error: 'Não foi possível validar os dados do pagamento. Revise e tente novamente.' });
+    }
+};

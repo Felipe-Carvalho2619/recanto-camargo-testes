@@ -1415,47 +1415,11 @@ function DashboardCliente() {
     }
   }, [reservas, modalDetalhe, t]);
 
-  // Integração Mercado Pago — Gerar preferência e abrir Checkout Pro
-  const handlePagar = useCallback(async (reserva) => {
+  // Integração Mercado Pago — Abre tela de Checkout Transparente (Payment Brick)
+  const handlePagar = useCallback((reserva) => {
     if (!reserva?.id) return;
-    try {
-      setPagandoReservaId(reserva.id);
-      const resp = await fetch(`${API_BASE}/api/pagamentos/criar-preferencia/${reserva.id}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include'
-      });
-      const dados = await resp.json().catch(() => null);
-      if (!resp.ok) {
-        throw new Error(dados?.error || t('Não foi possível gerar a preferência de pagamento.'));
-      }
-      const linkPagamento = dados?.sandboxInitPoint || dados?.initPoint;
-      if (linkPagamento) {
-        let urlValida = false;
-        try {
-          const parsed = new URL(linkPagamento);
-          urlValida = parsed.protocol === 'https:' && (
-            parsed.hostname.endsWith('.mercadopago.com.br') ||
-            parsed.hostname.endsWith('.mercadopago.com')
-          );
-        } catch {
-          urlValida = false;
-        }
-        if (!urlValida) {
-          throw new Error(t('Link de pagamento inválido retornado pela operadora.'));
-        }
-        window.open(linkPagamento, '_blank', 'noopener,noreferrer');
-        fb('sucesso', t('Guia do Mercado Pago aberta em uma nova aba.'));
-      } else {
-        throw new Error(t('Link de pagamento não retornado pela operadora.'));
-      }
-    } catch (err) {
-      console.error('Erro ao abrir pagamento:', err);
-      fb('erro', err.message || t('Erro ao abrir o checkout.'));
-    } finally {
-      setPagandoReservaId(null);
-    }
-  }, [t]);
+    navigate(`/Pagamento/${reserva.id}`);
+  }, [navigate]);
 
   const abrirModalAvaliacao = useCallback((reserva) => {
     setErroAvaliacao('');

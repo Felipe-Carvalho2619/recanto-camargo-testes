@@ -15,7 +15,10 @@ function Login() {
   const { t } = usePreferencias();
   const [dados, setDados] = useState({ email: '', senha: '' });
   const [erro, setErro] = useState('');
-  const { login } = useAutenticacao();
+  const [aviso, setAviso] = useState('');
+  const [desafio2FA, setDesafio2FA] = useState(null);
+  const [codigo2FA, setCodigo2FA] = useState('');
+  const { login, verificar2FA, reenviar2FA } = useAutenticacao();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -24,17 +27,48 @@ function Login() {
     setDados(prev => ({ ...prev, [name]: value }));
   };
 
+  const redirecionarAposLogin = () => {
+    const from = location.state?.from;
+    const destinoSeguro = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/';
+    navigate(destinoSeguro, { replace: true });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErro('');
+    setAviso('');
+
+    if (desafio2FA) {
+      const resultado = await verificar2FA(desafio2FA, codigo2FA);
+      if (resultado.sucesso) {
+        redirecionarAposLogin();
+      } else {
+        setErro(resultado.mensagem);
+      }
+      return;
+    }
+
     const resultado = await login(dados.email, dados.senha);
     if (resultado.sucesso) {
-      const from = location.state?.from;
-      const destinoSeguro = typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') ? from : '/';
-      navigate(destinoSeguro, { replace: true });
+      redirecionarAposLogin();
+    } else if (resultado.requer2FA) {
+      setDesafio2FA(resultado.desafioToken);
+      setAviso(resultado.mensagem || t('Código de verificação enviado para o seu e-mail.'));
     } else {
       setErro(resultado.mensagem);
       setDados(prev => ({ ...prev, senha: '' }));
+    }
+  };
+
+  const handleReenviar2FA = async () => {
+    setErro('');
+    setAviso('');
+    const resultado = await reenviar2FA(desafio2FA);
+    if (resultado.sucesso) {
+      setDesafio2FA(resultado.desafioToken);
+      setAviso(resultado.mensagem || t('Novo código enviado para o seu e-mail.'));
+    } else {
+      setErro(resultado.mensagem);
     }
   };
 
@@ -47,27 +81,53 @@ function Login() {
     >
       <Form onSubmit={handleSubmit}>
         {erro && <div className="alerta-erro mb-3">{erro}</div>}
-        
-        <Entrada
-          tipo="email"
-          nome="email"
-          placeholder={t("Insira seu email")}
-          valor={dados.email}
-          onChange={handleChange}
-          required
-        />
-        
-        <EntradaSenha
-          nome="senha"
-          placeholder={t("Insira sua senha")}
-          valor={dados.senha}
-          onChange={handleChange}
-          required
-        />
+        {aviso && <div className="alerta-sucesso mb-3">{aviso}</div>}
 
-        <Botao larguraTotal efeitoOnda type="submit">
-          {t("Login")}
-        </Botao>
+        {!desafio2FA ? (
+          <>
+            <Entrada
+              tipo="email"
+              nome="email"
+              placeholder={t("Insira seu email")}
+              valor={dados.email}
+              onChange={handleChange}
+              required
+            />
+
+            <EntradaSenha
+              nome="senha"
+              placeholder={t("Insira sua senha")}
+              valor={dados.senha}
+              onChange={handleChange}
+              required
+            />
+
+            <Botao larguraTotal efeitoOnda type="submit">
+              {t("Login")}
+            </Botao>
+          </>
+        ) : (
+          <>
+            <Entrada
+              tipo="text"
+              nome="codigo2FA"
+              placeholder={t("Código de 6 dígitos enviado no e-mail")}
+              valor={codigo2FA}
+              onChange={(e) => setCodigo2FA(e.target.value)}
+              required
+            />
+
+            <Botao larguraTotal efeitoOnda type="submit">
+              {t("Verificar código")}
+            </Botao>
+
+            <div className="text-center mt-2">
+              <button type="button" className="btn btn-link text-white p-0" onClick={handleReenviar2FA}>
+                {t("Reenviar código")}
+              </button>
+            </div>
+          </>
+        )}
 
         <div className="container-link-autenticacao text-center mt-3">
           <span className="text-white">{t("Ainda não tem conta?")} </span>

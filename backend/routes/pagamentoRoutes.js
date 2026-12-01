@@ -20,6 +20,11 @@ const limitadorWebhook = rateLimit({
 // Cria ou obtém preferência de pagamento no Mercado Pago para a reserva
 router.post('/criar-preferencia/:reservaId', verificarToken, limitadorPagamentos, pagamentoController.criarPreferencia);
 
+// Checkout Transparente (Payment Brick): dados para montar o Brick e processar cartão/Pix
+router.get('/checkout/:reservaId', verificarToken, limitadorPagamentos, pagamentoController.obterDadosBrick);
+router.get('/brick-dados/:reservaId', verificarToken, limitadorPagamentos, pagamentoController.obterDadosBrick);
+router.post('/processar/:reservaId', verificarToken, limitadorPagamentos, pagamentoController.processarPagamento);
+
 // Consulta o status do pagamento no banco para a reserva
 router.get('/status/:reservaId', verificarToken, limitadorPagamentos, pagamentoController.consultarStatus);
 

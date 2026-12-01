@@ -18,6 +18,7 @@ const DashboardProprietario  = lazy(() => import("./pages/proprietario/Dashboard
 const DashboardAdministrador = lazy(() => import("./pages/DashboardAdministrador"));
 const DashboardCliente       = lazy(() => import("./pages/cliente/DashboardCliente"));
 const ReservaConcluida       = lazy(() => import("./pages/ReservaConcluida"));
+const Pagamento              = lazy(() => import("./pages/Pagamento"));
 const TermosDeUso             = lazy(() => import("./pages/TermosDeUso"));
 const Privacidade             = lazy(() => import("./pages/Privacidade"));
 
@@ -31,6 +32,7 @@ const ROTAS_COM_TEMA = [
   '/cadastro',
   '/recuperarsenha',
   '/reservaconcluida',
+  '/pagamento',
   '/dashboardcliente',
   '/dashboardproprietario',
   '/dashboardadministrador',
@@ -46,7 +48,8 @@ const ROTAS_SEM_LAYOUT = [
   '/DashboardAdministrador',
   '/dashboardadministrador',
   '/DashboardCliente',
-  '/ReservaConcluida'
+  '/ReservaConcluida',
+  '/Pagamento'
 ];
 
 function CarregandoPagina() {
@@ -112,6 +115,7 @@ function AppContent() {
             <Route path="/Login"                  element={<Login />} />
             <Route path="/RecuperarSenha"         element={<RecuperarSenha />} />
             <Route path="/ReservaConcluida/:id"   element={<RotaProtegida elemento={<ReservaConcluida />} />} />
+        <Route path="/Pagamento/:id"          element={<RotaProtegida elemento={<Pagamento />} />} />
             <Route path="/Configuracoes"          element={<RotaProtegida elemento={<Configuracoes />} />} />
             <Route path="/Reserva"                element={<Reserva />} />
             <Route path="/reserva"                element={<Navigate to="/Reserva" replace />} />
