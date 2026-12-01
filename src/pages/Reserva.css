@@ -400,8 +400,8 @@
   .rc-res-foto{aspect-ratio:auto;flex:1 1 0;min-height:180px}
   .rc-res-info h1{font-size:clamp(1.8rem,2.6vw,2.4rem)}
   .rc-res-resumo{margin-bottom:10px}
-  .rc-res-side{position:static;min-height:0;height:100%}
-  .rc-res-card{height:100%;box-sizing:border-box;overflow-y:auto;padding:22px 24px;display:flex;flex-direction:column}
+  .rc-res-side{position:static;min-height:0;height:auto;align-self:start}
+  .rc-res-card{height:auto;box-sizing:border-box;overflow-y:auto;padding:22px 24px;display:flex;flex-direction:column}
   .rc-res-card .rc-res-cta{margin-top:auto}
   .rc-res-card .rc-res-campo{margin-top:10px}
   .rc-res-card .rc-res-valores{margin-top:12px;padding-top:12px;gap:6px}
@@ -440,11 +440,12 @@
   .rc-res-card{position:relative;overflow:visible;padding:18px 22px}
   .rc-res-card textarea{min-height:0}
   .rc-res-datas-wrap{position:static}
-  .rc-res-card .rc-pop-card{top:84px;left:0;right:0;bottom:auto;z-index:20}
+  .rc-res-card .rc-pop-card{top:84px;left:0;right:0;bottom:auto;z-index:1100}
+  body.rc-pop-aberto .rc-res-todas{z-index:0}
 }
 
 /* estado sem datas: informações úteis no espaço do cartão */
-.rc-res-vazio{flex:1 1 auto;display:flex;align-items:center;padding:16px 0}
+.rc-res-vazio{flex:0 1 auto;display:flex;align-items:center;padding:12px 0}
 .rc-res-infos{width:100%;box-sizing:border-box;display:grid;gap:10px}
 .rc-res-horarios{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .rc-res-horarios>div{display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--rc-tint)}
