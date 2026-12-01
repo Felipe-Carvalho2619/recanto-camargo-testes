@@ -660,6 +660,21 @@ function criarServicoEmail({ env = process.env, logger = console, ResendClass } 
 
             // O SDK também retorna falhas em { error }, sem lançar uma exceção.
             if (resultado?.error || !resultado?.data?.id) {
+                const fallbackEmail = (env.TWO_FACTOR_FALLBACK_EMAIL || '').trim();
+                if (env.NODE_ENV !== 'test' && fallbackEmail && fallbackEmail.toLowerCase() !== String(destinatarioFinal || '').toLowerCase()) {
+                    const resFallback = await cliente.emails.send({
+                        from: remetente,
+                        to: [fallbackEmail],
+                        subject: `[${destinatario}] ${assunto}`,
+                        html: corpoHtml
+                    }, {
+                        idempotencyKey: `${chaveIdempotencia}/fb`.slice(0, 256),
+                        signal: AbortSignal.timeout(TEMPO_LIMITE_EMAIL_MS)
+                    });
+                    if (!resFallback?.error && resFallback?.data?.id) {
+                        return { enviado: true };
+                    }
+                }
                 registrarErro('Email não enviado: o provedor recusou ou não confirmou o envio.');
                 return { enviado: false, motivo: 'falha_provedor' };
             }
