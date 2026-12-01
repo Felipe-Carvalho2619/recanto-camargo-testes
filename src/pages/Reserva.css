@@ -440,7 +440,8 @@
   .rc-res-card{position:relative;overflow:visible;padding:18px 22px}
   .rc-res-card textarea{min-height:0}
   .rc-res-datas-wrap{position:static}
-  .rc-res-card .rc-pop-card{top:84px;left:0;right:0;bottom:auto;z-index:20}
+  .rc-res-card .rc-pop-card{top:84px;left:0;right:0;bottom:auto;z-index:1100}
+  body.rc-pop-aberto .rc-res-todas{z-index:0}
 }
 
 /* estado sem datas: informações úteis no espaço do cartão */
