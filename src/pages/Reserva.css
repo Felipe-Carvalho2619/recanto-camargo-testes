@@ -394,15 +394,15 @@
 .rc-rev-painel{grid-template-columns:repeat(2,1fr);margin-top:0}
 
 @media (min-width:992px){
-  .rc-reserva{min-height:100vh;min-height:100svh;padding:84px 0 20px;box-sizing:border-box}
-  .rc-res-tela{grid-template-columns:minmax(0,1fr) 440px;gap:40px;height:calc(100vh - 104px);height:calc(100svh - 104px);min-height:560px}
+  .rc-reserva{min-height:100vh;min-height:100svh;padding:84px 0 32px;box-sizing:border-box}
+  .rc-res-tela{grid-template-columns:minmax(0,1fr) 440px;gap:40px;min-height:calc(100vh - 116px);align-items:start}
   .rc-res-esq{gap:12px;min-height:0}
-  .rc-res-foto{aspect-ratio:auto;flex:1 1 0;min-height:180px}
+  .rc-res-foto{aspect-ratio:16/10;min-height:240px}
   .rc-res-info h1{font-size:clamp(1.8rem,2.6vw,2.4rem)}
   .rc-res-resumo{margin-bottom:10px}
-  .rc-res-side{position:static;min-height:0;height:100%}
-  .rc-res-card{height:100%;box-sizing:border-box;overflow-y:auto;padding:22px 24px;display:flex;flex-direction:column}
-  .rc-res-card .rc-res-cta{margin-top:auto}
+  .rc-res-side{position:sticky;top:88px;height:auto}
+  .rc-res-card{height:auto;box-sizing:border-box;overflow:visible;padding:22px 24px;display:flex;flex-direction:column}
+  .rc-res-card .rc-res-cta{margin-top:16px}
   .rc-res-card .rc-res-campo{margin-top:10px}
   .rc-res-card .rc-res-valores{margin-top:12px;padding-top:12px;gap:6px}
   .rc-res-card .rc-res-beneficios{margin-top:14px;font-size:.82rem;gap:4px}
